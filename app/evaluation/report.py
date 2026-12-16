@@ -24,6 +24,7 @@ def _metric_table(summary) -> list[str]:
 def render_report(report: EvaluationReport, dataset: QADataset) -> str:
     is_bm25 = report.strategy.startswith("BM25 lexical")
     is_vector = report.strategy.startswith("Busca vetorial")
+    is_hybrid = report.strategy.startswith("Reciprocal Rank Fusion")
     if is_bm25:
         unanswerable_note = (
             "A busca lexical ainda pode retornar chunks com termos coincidentes; isso não demonstra "
@@ -44,6 +45,18 @@ def render_report(report: EvaluationReport, dataset: QADataset) -> str:
             "proximidade vetorial não garante que o chunk contenha a resposta completa.",
             "Não há limiar de similaridade para rejeitar perguntas sem suporte; a recuperação não decide sozinha "
             "quando o sistema deve se abster.",
+        ]
+    elif is_hybrid:
+        unanswerable_note = (
+            "A fusão ainda pode retornar chunks bem posicionados nos rankings de origem; isso não demonstra "
+            "que a resposta esteja no documento nem que o sistema reconheça quando deve se abster."
+        )
+        strategy_limitations = [
+            "O RRF depende dos candidatos recuperados por cada mecanismo; chunks que não aparecem nos rankings "
+            "de origem não podem ser promovidos pela fusão.",
+            "O valor de k e os tamanhos dos rankings de entrada afetam o resultado. As 40 perguntas atuais "
+            "são uma amostra exploratória e não devem ser usadas sozinhas para escolher parâmetros finais.",
+            "O RRF combina posições, não as pontuações originais BM25 e vetoriais, que têm escalas diferentes.",
         ]
     else:
         unanswerable_note = (

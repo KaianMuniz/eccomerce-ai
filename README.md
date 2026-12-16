@@ -40,6 +40,9 @@ OLLAMA_BASE_URL=http://localhost:11434
 EMBEDDING_MODEL=qwen3-embedding:0.6b
 OLLAMA_TIMEOUT_SECONDS=120
 EMBEDDING_BATCH_SIZE=16
+HYBRID_RRF_K=60
+HYBRID_BM25_CANDIDATE_K=10
+HYBRID_VECTOR_CANDIDATE_K=10
 ```
 
 `SQLITE_DATABASE_PATH` pode ser absoluto ou relativo à raiz do projeto. A API cria as tabelas no startup se ainda não existirem. A criação não apaga nem limpa dados. Esta etapa não inclui migrações; mudanças futuras no esquema precisarão ser tratadas explicitamente.
@@ -174,21 +177,37 @@ python -m pytest -q
 
 ## Avaliação da recuperação
 
-Depois de gerar `data/processed/policy_chunks.json` com o comando de ingestão acima, execute a busca lexical BM25 contra as perguntas do dataset:
+Depois de gerar `data/processed/policy_chunks.json` com o comando de ingestão acima, avalie os mecanismos sobre o mesmo dataset de 40 perguntas:
 
 ```powershell
 python -m app.evaluation.run --retriever bm25
+python -m app.evaluation.run --retriever vector
+python -m app.evaluation.run --retriever hybrid
 ```
 
-O relatório atual é gravado em `docs/retrieval_evaluation_bm25.md`; o arquivo histórico `docs/retrieval_evaluation.md` não é sobrescrito. A estratégia compara termos após normalizar maiúsculas/minúsculas e acentos; não usa embeddings e não é busca semântica. Métricas de recuperação incluem somente perguntas respondíveis. As perguntas marcadas sem resposta documental são listadas à parte e não contam como falhas de recuperação.
+O BM25 é uma linha de base lexical e não usa embeddings. O retriever vetorial usa embeddings locais e distância cosseno. O híbrido combina as posições dos dois rankings por Reciprocal Rank Fusion (RRF), sem somar scores em escalas diferentes. Métricas de recuperação incluem somente perguntas respondíveis; perguntas sem resposta documental são listadas à parte, sem serem contadas como falhas de recuperação.
+
+O RRF usa `k=60` por padrão. Os tamanhos iniciais de candidatos são 10 para BM25 e 10 para busca vetorial, para que a fusão tenha alternativas além do top 5 final. Configure `HYBRID_RRF_K`, `HYBRID_BM25_CANDIDATE_K` e `HYBRID_VECTOR_CANDIDATE_K` no `.env`, ou substitua por execução:
+
+```powershell
+python -m app.evaluation.run --retriever hybrid --rrf-k 60 --bm25-candidate-k 10 --vector-candidate-k 10 --top-k 5
+```
+
+Para explorar uma grade de parâmetros sem consultar novamente Ollama em cada configuração:
+
+```powershell
+python -m app.evaluation.run --retriever hybrid --sweep-hybrid
+```
+
+A varredura padrão combina `k` 20/60/100 com candidatos 5/10/20 para cada mecanismo (27 configurações) e grava `docs/retrieval_hybrid_sweep.md`. Valores podem ser passados com `--rrf-k-values`, `--bm25-candidate-k-values` e `--vector-candidate-k-values`. A ordenação da grade é exploratória: não escolha parâmetros finais apenas com as mesmas 40 perguntas; valide com perguntas novas.
 
 Para inspecionar uma pergunta individual, incluindo chunks, pontuações e comparação com o dataset quando o texto da pergunta corresponder exatamente:
 
 ```powershell
-python -m app.evaluation.run --retriever bm25 --question "Qual é o prazo para solicitar uma devolução?"
+python -m app.evaluation.run --retriever hybrid --question "Qual é o prazo para solicitar uma devolução?"
 ```
 
-O avaliador também aceita `--dataset`, `--chunks`, `--output` e `--top-k` para selecionar entradas, arquivo do relatório e quantidade recuperada. `--top-k` deve ser pelo menos 5 para manter disponíveis Recall@5 e Precision@5.
+O avaliador também aceita `--retriever bm25|vector|hybrid`, `--dataset`, `--chunks`, `--output` e `--top-k`. Para consultas híbridas individuais, os parâmetros `--rrf-k`, `--bm25-candidate-k` e `--vector-candidate-k` usam os mesmos padrões da avaliação completa. `--top-k` deve ser pelo menos 5 para manter disponíveis Recall@5 e Precision@5.
 
 ## ChromaDB, Ollama e busca vetorial
 
@@ -216,15 +235,17 @@ python -m app.ingestion.index_vectors --rebuild
 
 Reindexações normais preservam IDs por origem/índice, atualizam chunks modificados, removem chunks obsoletos e ignoram embeddings cujo conteúdo e modelo não mudaram. Os embeddings de uma execução são calculados antes das gravações; se uma alteração na collection falhar, o serviço tenta restaurar os registros anteriores.
 
-Avalie os dois mecanismos sobre as mesmas 40 perguntas:
+Avalie os três mecanismos sobre as mesmas 40 perguntas:
 
 ```powershell
 python -m app.evaluation.run --retriever bm25
 python -m app.evaluation.run --retriever vector
+python -m app.evaluation.run --retriever hybrid
 python -m app.evaluation.run --retriever vector --question "Quais formas de pagamento a política informa que a loja aceita?"
+python -m app.evaluation.run --retriever hybrid --question "Por quais meios posso solicitar o cancelamento de um pedido?"
 ```
 
-Os relatórios são `docs/retrieval_evaluation_bm25.md`, `docs/retrieval_evaluation_vector.md` e `docs/retrieval_comparison.md`. Se a collection ainda não existir, o avaliador vetorial informa o comando de indexação. A execução vetorial requer Ollama e o modelo disponíveis; seus testes automatizados usam mocks e não baixam pesos.
+Os relatórios individuais ficam em `docs/retrieval_evaluation_bm25.md`, `docs/retrieval_evaluation_vector.md` e `docs/retrieval_evaluation_hybrid.md`; a comparação dos três fica em `docs/retrieval_comparison.md`. O comando híbrido calcula as três linhas de base para uma comparação com o mesmo dataset e top K, sem sobrescrever os relatórios históricos BM25 e vetorial. Se a collection não existir, indexe os chunks primeiro. A execução vetorial requer Ollama e o modelo disponíveis; testes automatizados usam mocks e não baixam pesos.
 
 ## Estrutura
 
@@ -248,4 +269,4 @@ data/
 tests/              Testes da API e da persistência
 ```
 
-Esta etapa implementa embeddings locais e recuperação vetorial com ChromaDB/Ollama, além da linha de base lexical BM25. Ainda não implementa geração de respostas, chat, memória conversacional, MCP ou integração com Django. O documento disponível no workspace é `documents/Politicas_EcommerceKM_Completas (1).docx`; o comando de ingestão aceita esse caminho explicitamente, conforme mostrado acima. O índice em `data/chroma/` e os documentos em `documents/` são dados locais ignorados pelo Git.
+Esta etapa implementa embeddings locais e recuperação vetorial com ChromaDB/Ollama, recuperação lexical BM25 e fusão híbrida RRF. Ainda não implementa geração de respostas, chat, memória conversacional, MCP ou integração com Django. O documento disponível no workspace é `documents/Politicas_EcommerceKM_Completas (1).docx`; o comando de ingestão aceita esse caminho explicitamente, conforme mostrado acima. O índice em `data/chroma/` e os documentos em `documents/` são dados locais ignorados pelo Git.

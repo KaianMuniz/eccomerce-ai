@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     ollama_timeout_seconds: float = Field(default=120.0, gt=0)
     embedding_batch_size: int = Field(default=16, gt=0)
     chroma_collection_name: str = "eccomercekm_policy_chunks"
+    hybrid_rrf_k: int = Field(default=60, ge=1)
+    hybrid_bm25_candidate_k: int = Field(default=10, ge=1)
+    hybrid_vector_candidate_k: int = Field(default=10, ge=1)
 
     model_config = SettingsConfigDict(
         env_file=PROJECT_ROOT / ".env",

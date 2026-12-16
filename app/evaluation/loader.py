@@ -14,7 +14,9 @@ DEFAULT_CHUNKS_PATH = PROJECT_ROOT / "data" / "processed" / "policy_chunks.json"
 DEFAULT_REPORT_PATH = PROJECT_ROOT / "docs" / "retrieval_evaluation.md"
 DEFAULT_BM25_REPORT_PATH = PROJECT_ROOT / "docs" / "retrieval_evaluation_bm25.md"
 DEFAULT_VECTOR_REPORT_PATH = PROJECT_ROOT / "docs" / "retrieval_evaluation_vector.md"
+DEFAULT_HYBRID_REPORT_PATH = PROJECT_ROOT / "docs" / "retrieval_evaluation_hybrid.md"
 DEFAULT_COMPARISON_PATH = PROJECT_ROOT / "docs" / "retrieval_comparison.md"
+DEFAULT_HYBRID_SWEEP_REPORT_PATH = PROJECT_ROOT / "docs" / "retrieval_hybrid_sweep.md"
 
 ModelT = TypeVar("ModelT", bound=BaseModel)
 

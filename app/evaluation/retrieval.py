@@ -20,7 +20,7 @@ _PORTUGUESE_STOPWORDS = frozenset(
 
 
 class Retriever(Protocol):
-    """Interface para trocar a busca lexical por outro mecanismo no futuro."""
+    """Contrato comum dos mecanismos lexicais, vetoriais e híbridos."""
 
     def search(self, query: str, top_k: int = 5) -> list[RetrievedChunk]: ...
 
@@ -102,6 +102,14 @@ class BM25LexicalRetriever:
                 score=score,
                 section=chunk.section,
                 content=chunk.content,
+                source=chunk.source,
+                document_type=chunk.document_type,
+                metadata={
+                    "source": chunk.source,
+                    "section": chunk.section,
+                    "chunk_index": chunk.chunk_index,
+                    "document_type": chunk.document_type,
+                },
             )
             for score, chunk in scored[:top_k]
         ]

@@ -14,6 +14,7 @@ from app.embeddings.ollama import OllamaEmbeddingService
 from app.core.config import Settings
 from app.evaluation.evaluate import evaluate_dataset
 from app.evaluation.comparison import render_comparison
+from app.evaluation.hybrid import HybridRetriever
 from app.evaluation.retrieval import BM25LexicalRetriever
 from app.evaluation.schemas import ChunkRecord, DatasetQuestion, DatasetChunking, QADataset
 from app.rag.exceptions import VectorIndexError
@@ -89,6 +90,9 @@ def test_ollama_and_chroma_settings_load_from_environment(monkeypatch) -> None:
     monkeypatch.setenv("CHROMA_COLLECTION_NAME", "policy-test")
     monkeypatch.setenv("OLLAMA_TIMEOUT_SECONDS", "75")
     monkeypatch.setenv("EMBEDDING_BATCH_SIZE", "8")
+    monkeypatch.setenv("HYBRID_RRF_K", "42")
+    monkeypatch.setenv("HYBRID_BM25_CANDIDATE_K", "12")
+    monkeypatch.setenv("HYBRID_VECTOR_CANDIDATE_K", "14")
 
     loaded = Settings(_env_file=None)
 
@@ -98,6 +102,9 @@ def test_ollama_and_chroma_settings_load_from_environment(monkeypatch) -> None:
     assert loaded.chroma_collection_name == "policy-test"
     assert loaded.ollama_timeout_seconds == 75
     assert loaded.embedding_batch_size == 8
+    assert loaded.hybrid_rrf_k == 42
+    assert loaded.hybrid_bm25_candidate_k == 12
+    assert loaded.hybrid_vector_candidate_k == 14
 
 
 def test_ollama_embedding_service_batches_and_validates_dimensions() -> None:
@@ -327,12 +334,19 @@ def test_vector_retriever_implements_the_evaluator_interface(tmp_path: Path) -> 
     )
 
     vector_report = evaluate_dataset(dataset, chunks, retriever=vector)
-    bm25_report = evaluate_dataset(dataset, chunks, retriever=BM25LexicalRetriever(chunks))
+    bm25 = BM25LexicalRetriever(chunks)
+    bm25_report = evaluate_dataset(dataset, chunks, retriever=bm25)
+    hybrid = HybridRetriever(bm25, vector, rrf_k=60, bm25_candidate_k=5, vector_candidate_k=5)
+    hybrid_report = evaluate_dataset(dataset, chunks, retriever=hybrid)
 
     assert vector_report.metrics.recall_at_1 == 1
     assert bm25_report.metrics.recall_at_1 == 1
     assert vector_report.strategy.startswith("Busca vetorial")
     assert vector.search("alpha", top_k=1)[0].chunk_index == 0
-    comparison = render_comparison(bm25_report, vector_report)
+    assert hybrid_report.metrics.recall_at_1 == 1
+    comparison = render_comparison(bm25_report, vector_report, hybrid_report)
     assert "BM25 lexical" in comparison
     assert "ChromaDB + Ollama" in comparison
+    assert "RRF (BM25 + ChromaDB)" in comparison
+    assert "Melhores resultados gerais" in comparison
+    assert "Resultados por seção" in comparison

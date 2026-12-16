@@ -112,6 +112,7 @@ class QuestionResult(BaseModel):
     id: str
     question: str
     answerable: bool
+    expected_section: str | None = None
     expected_chunks: list[int]
     retrieved: list[RetrievedChunk]
     expected_positions: dict[str, int | None]

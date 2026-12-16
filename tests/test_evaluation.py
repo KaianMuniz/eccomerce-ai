@@ -142,6 +142,20 @@ def test_report_can_be_rendered_and_written(tmp_path: Path) -> None:
     assert "A busca lexical ainda pode retornar" not in vector_markdown
     assert "não simula embeddings" not in vector_markdown
 
+    hybrid_report = report.model_copy(
+        update={
+            "strategy": (
+                "Reciprocal Rank Fusion (RRF) de BM25 lexical e busca vetorial ChromaDB/Ollama; "
+                "k=60, candidatos BM25=10, candidatos vetoriais=10. As pontuações originais não são somadas."
+            )
+        }
+    )
+    hybrid_markdown = render_report(hybrid_report, dataset)
+
+    assert "RRF depende dos candidatos recuperados" in hybrid_markdown
+    assert "não são somadas" in hybrid_markdown
+    assert "A busca lexical ainda pode retornar" not in hybrid_markdown
+
 
 def test_missing_dataset_and_chunk_files_raise_clear_errors(tmp_path: Path) -> None:
     missing_dataset = tmp_path / "missing-dataset.json"

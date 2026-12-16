@@ -40,6 +40,7 @@ def _evaluate_question(
         id=question.id,
         question=question.question,
         answerable=question.answerable,
+        expected_section=question.expected_section,
         expected_chunks=question.expected_chunks,
         retrieved=retrieved,
         expected_positions=positions,
