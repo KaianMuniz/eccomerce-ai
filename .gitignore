@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Environments and local settings
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+
+# Test and tool output
+.pytest_cache/
+/.pytest-tmp/
+.coverage
+htmlcov/
+*.log
+
+# Local source documents and vector store data
+/documents/*
+!/documents/.gitkeep
+/data/chroma/**
+!/data/chroma/.gitkeep
+/data/*.db
+/data/*.sqlite
+/data/*.sqlite3
+/data/processed/
