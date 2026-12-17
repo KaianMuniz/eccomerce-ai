@@ -29,3 +29,23 @@ def test_environment_variables_override_dotenv_file(
     assert settings.sqlite_database_path == Path("data/test-conversations.db")
     assert settings.ingestion_chunk_size_chars == 1500
     assert settings.ingestion_chunk_overlap_chars == 200
+
+
+def test_generation_and_rag_limits_load_from_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GENERATION_MODEL", "qwen-test:4b")
+    monkeypatch.setenv("GENERATION_TIMEOUT_SECONDS", "240")
+    monkeypatch.setenv("GENERATION_TEMPERATURE", "0.2")
+    monkeypatch.setenv("GENERATION_MAX_TOKENS", "700")
+    monkeypatch.setenv("RAG_RETRIEVAL_TOP_K", "12")
+    monkeypatch.setenv("RAG_MAX_CONTEXT_CHUNKS", "6")
+    monkeypatch.setenv("RAG_MAX_CONTEXT_CHARS", "9000")
+
+    loaded = Settings(_env_file=None)
+
+    assert loaded.generation_model == "qwen-test:4b"
+    assert loaded.generation_timeout_seconds == 240
+    assert loaded.generation_temperature == 0.2
+    assert loaded.generation_max_tokens == 700
+    assert loaded.rag_retrieval_top_k == 12
+    assert loaded.rag_max_context_chunks == 6
+    assert loaded.rag_max_context_chars == 9000

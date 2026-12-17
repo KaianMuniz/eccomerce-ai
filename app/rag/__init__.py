@@ -1,1 +1,1 @@
-"""Ponto de extensão reservado para componentes de RAG."""
+"""Componentes de recuperação e geração RAG."""

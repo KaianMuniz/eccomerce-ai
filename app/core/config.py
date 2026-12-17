@@ -17,6 +17,13 @@ class Settings(BaseSettings):
     embedding_model: str = "qwen3-embedding:0.6b"
     ollama_timeout_seconds: float = Field(default=120.0, gt=0)
     embedding_batch_size: int = Field(default=16, gt=0)
+    generation_model: str = "qwen3.5:4b"
+    generation_timeout_seconds: float = Field(default=180.0, gt=0)
+    generation_temperature: float = Field(default=0.1, ge=0, le=2)
+    generation_max_tokens: int = Field(default=512, gt=0)
+    rag_retrieval_top_k: int = Field(default=10, gt=0)
+    rag_max_context_chunks: int = Field(default=5, gt=0)
+    rag_max_context_chars: int = Field(default=10000, gt=0)
     chroma_collection_name: str = "eccomercekm_policy_chunks"
     hybrid_rrf_k: int = Field(default=60, ge=1)
     hybrid_bm25_candidate_k: int = Field(default=10, ge=1)

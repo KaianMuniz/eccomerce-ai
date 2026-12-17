@@ -40,6 +40,13 @@ OLLAMA_BASE_URL=http://localhost:11434
 EMBEDDING_MODEL=qwen3-embedding:0.6b
 OLLAMA_TIMEOUT_SECONDS=120
 EMBEDDING_BATCH_SIZE=16
+GENERATION_MODEL=qwen3.5:4b
+GENERATION_TIMEOUT_SECONDS=180
+GENERATION_TEMPERATURE=0.1
+GENERATION_MAX_TOKENS=512
+RAG_RETRIEVAL_TOP_K=10
+RAG_MAX_CONTEXT_CHUNKS=5
+RAG_MAX_CONTEXT_CHARS=10000
 HYBRID_RRF_K=60
 HYBRID_BM25_CANDIDATE_K=10
 HYBRID_VECTOR_CANDIDATE_K=10
@@ -247,6 +254,42 @@ python -m app.evaluation.run --retriever hybrid --question "Por quais meios poss
 
 Os relatórios individuais ficam em `docs/retrieval_evaluation_bm25.md`, `docs/retrieval_evaluation_vector.md` e `docs/retrieval_evaluation_hybrid.md`; a comparação dos três fica em `docs/retrieval_comparison.md`. O comando híbrido calcula as três linhas de base para uma comparação com o mesmo dataset e top K, sem sobrescrever os relatórios históricos BM25 e vetorial. Se a collection não existir, indexe os chunks primeiro. A execução vetorial requer Ollama e o modelo disponíveis; testes automatizados usam mocks e não baixam pesos.
 
+## Geração de respostas RAG com Ollama
+
+A camada de geração usa o endpoint HTTP local do Ollama e o modelo configurado por `GENERATION_MODEL` (padrão `qwen3.5:4b`). Esse modelo é independente de `EMBEDDING_MODEL`: trocar um não altera o outro. O cliente não baixa modelos automaticamente. Confira `ollama list`; se o modelo de geração não estiver instalado e você decidir baixá-lo, execute `ollama pull qwen3.5:4b`.
+
+O fluxo executável de uma pergunta é Hybrid Retrieval → Context Builder → Ollama. O builder mantém a ordem de relevância, evita referências duplicadas e limita o contexto a `RAG_MAX_CONTEXT_CHUNKS` chunks e `RAG_MAX_CONTEXT_CHARS` caracteres. A saída estruturada do modelo é validada; IDs de fontes são aceitos somente quando correspondem aos chunks enviados ao modelo. Se não houver contexto, o pipeline se abstém sem chamar o LLM.
+
+Configurações disponíveis no `.env`:
+
+| Variável | Padrão | Uso |
+| --- | --- | --- |
+| `GENERATION_MODEL` | `qwen3.5:4b` | Modelo de geração; separado do modelo de embeddings |
+| `GENERATION_TIMEOUT_SECONDS` | `180` | Tempo limite da chamada de geração |
+| `GENERATION_TEMPERATURE` | `0.1` | Temperatura da geração |
+| `GENERATION_MAX_TOKENS` | `512` | Limite de tokens de saída |
+| `RAG_RETRIEVAL_TOP_K` | `10` | Candidatos retornados pelo retriever híbrido |
+| `RAG_MAX_CONTEXT_CHUNKS` | `5` | Número máximo de chunks enviados ao modelo |
+| `RAG_MAX_CONTEXT_CHARS` | `10000` | Limite aproximado do texto serializado de contexto, em caracteres |
+
+Para uma consulta pontual no terminal:
+
+```powershell
+python -m app.rag.ask --question "Qual é o prazo para solicitar uma devolução?"
+```
+
+O comando imprime JSON com a pergunta, resposta, indicador de abstenção, modelo, estratégia de recuperação e referências validadas (`source_id`, documento, chunk, seção e metadados). O pipeline também pode ser injetado diretamente em outros serviços:
+
+```python
+from app.rag.factory import create_default_pipeline
+
+with create_default_pipeline() as rag:
+    result = rag.answer("Qual é o prazo para solicitar uma devolução?")
+    print(result.model_dump_json(indent=2))
+```
+
+As falhas de conexão, timeout, modelo ausente e resposta inválida são tratadas pelo cliente de geração. Testes automatizados usam mocks; uma chamada real pode ser feita manualmente pelo comando acima quando Ollama, o modelo de geração, os chunks e o índice vetorial estiverem disponíveis. A avaliação de qualidade das respostas geradas — correção, fidelidade, citações e abstenção nas 40 perguntas — fica para uma etapa posterior; as métricas existentes avaliam recuperação de chunks.
+
 ## Estrutura
 
 ```text
@@ -255,12 +298,13 @@ app/
   core/            Configurações
   db/              Engine, sessões e Base SQLAlchemy
   embeddings/       Cliente local de embeddings via Ollama
+  generation/       Cliente HTTP de chat local via Ollama
   evaluation/      Avaliação lexical e vetorial de recuperação
   models/          Conversation e Message
   schemas/         Schemas Pydantic
   services/        Operações de persistência
   memory/          Componentes da memória conversacional
-  rag/              ChromaDB persistente e retriever vetorial
+  rag/              Recuperação, montagem de contexto e pipeline RAG
   ingestion/        Leitores, normalização, chunking, pipeline e CLI
 data/
   conversations.db Banco local (ignorado pelo Git)
@@ -269,4 +313,4 @@ data/
 tests/              Testes da API e da persistência
 ```
 
-Esta etapa implementa embeddings locais e recuperação vetorial com ChromaDB/Ollama, recuperação lexical BM25 e fusão híbrida RRF. Ainda não implementa geração de respostas, chat, memória conversacional, MCP ou integração com Django. O documento disponível no workspace é `documents/Politicas_EcommerceKM_Completas (1).docx`; o comando de ingestão aceita esse caminho explicitamente, conforme mostrado acima. O índice em `data/chroma/` e os documentos em `documents/` são dados locais ignorados pelo Git.
+O projeto implementa embeddings locais, recuperação vetorial com ChromaDB/Ollama, BM25, fusão híbrida RRF e geração pontual de respostas baseada no contexto com um LLM local. Esta etapa não cria endpoint ou interface de chat, memória conversacional avançada, MCP ou integração com Django. O documento disponível no workspace é `documents/Politicas_EcommerceKM_Completas (1).docx`; o comando de ingestão aceita esse caminho explicitamente, conforme mostrado acima. O índice em `data/chroma/` e os documentos em `documents/` são dados locais ignorados pelo Git.

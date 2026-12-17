@@ -1,6 +1,51 @@
+from __future__ import annotations
+
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+class RAGQuery(BaseModel):
+    question: str = Field(min_length=1, max_length=4000)
+
+    @field_validator("question")
+    @classmethod
+    def question_must_not_be_blank(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("A pergunta não pode ficar vazia")
+        return normalized
+
+
+class SourceReference(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    source_id: str = Field(pattern=r"^S[1-9][0-9]*$")
+    source: str = Field(min_length=1)
+    chunk_index: int = Field(ge=0)
+    section: str | None = None
+    document_type: str | None = None
+    retrieval_score: float
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class RAGContextSource(SourceReference):
+    content: str = Field(min_length=1)
+
+
+class RAGContext(BaseModel):
+    text: str
+    sources: list[RAGContextSource]
+    character_count: int = Field(ge=0)
+
+
+class RAGAnswer(BaseModel):
+    question: str
+    answer: str = Field(min_length=1)
+    references: list[SourceReference]
+    abstained: bool
+    model: str
+    retrieval_strategy: str
 
 
 class VectorRecord(BaseModel):
