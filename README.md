@@ -44,6 +44,10 @@ GENERATION_MODEL=qwen3.5:4b
 GENERATION_TIMEOUT_SECONDS=180
 GENERATION_TEMPERATURE=0.1
 GENERATION_MAX_TOKENS=512
+ANSWER_JUDGE_MODEL=qwen3.5:4b
+ANSWER_JUDGE_TIMEOUT_SECONDS=180
+ANSWER_JUDGE_TEMPERATURE=0.0
+ANSWER_JUDGE_MAX_TOKENS=700
 RAG_RETRIEVAL_TOP_K=10
 RAG_MAX_CONTEXT_CHUNKS=5
 RAG_MAX_CONTEXT_CHARS=10000
@@ -268,6 +272,10 @@ Configurações disponíveis no `.env`:
 | `GENERATION_TIMEOUT_SECONDS` | `180` | Tempo limite da chamada de geração |
 | `GENERATION_TEMPERATURE` | `0.1` | Temperatura da geração |
 | `GENERATION_MAX_TOKENS` | `512` | Limite de tokens de saída |
+| `ANSWER_JUDGE_MODEL` | `qwen3.5:4b` | Modelo do avaliador; configuração independente do serviço de geração |
+| `ANSWER_JUDGE_TIMEOUT_SECONDS` | `180` | Timeout do avaliador |
+| `ANSWER_JUDGE_TEMPERATURE` | `0.0` | Temperatura do avaliador |
+| `ANSWER_JUDGE_MAX_TOKENS` | `700` | Limite de tokens do avaliador |
 | `RAG_RETRIEVAL_TOP_K` | `10` | Candidatos retornados pelo retriever híbrido |
 | `RAG_MAX_CONTEXT_CHUNKS` | `5` | Número máximo de chunks enviados ao modelo |
 | `RAG_MAX_CONTEXT_CHARS` | `10000` | Limite aproximado do texto serializado de contexto, em caracteres |
@@ -288,7 +296,23 @@ with create_default_pipeline() as rag:
     print(result.model_dump_json(indent=2))
 ```
 
-As falhas de conexão, timeout, modelo ausente e resposta inválida são tratadas pelo cliente de geração. Testes automatizados usam mocks; uma chamada real pode ser feita manualmente pelo comando acima quando Ollama, o modelo de geração, os chunks e o índice vetorial estiverem disponíveis. A avaliação de qualidade das respostas geradas — correção, fidelidade, citações e abstenção nas 40 perguntas — fica para uma etapa posterior; as métricas existentes avaliam recuperação de chunks.
+As falhas de conexão, timeout, modelo ausente e resposta inválida são tratadas pelo cliente de geração. Testes automatizados usam mocks. O pipeline expõe `abstained`, os chunks enviados e as referências citadas para a avaliação automatizada.
+
+### Avaliar a qualidade das respostas geradas
+
+Com Ollama, os modelos, os chunks processados e o índice disponíveis, execute o pipeline real nas 40 perguntas e avalie cada resposta com um juiz Ollama:
+
+```powershell
+python -m app.evaluation.answers.run
+```
+
+O comando grava relatórios Markdown separados em `docs/answer_evaluation_summary.md`, `docs/answer_evaluation_abstention.md`, `docs/answer_evaluation_quality.md`, `docs/answer_evaluation_citations.md` e `docs/answer_evaluation_questions.md`. Os dados estruturados completos, incluindo conteúdo dos chunks enviados, são salvos em `data/evaluation/answer_evaluation.json`, ignorado pelo Git. A execução faz uma geração e uma avaliação por pergunta; pode levar vários minutos em modelos locais.
+
+O JSON é também um checkpoint atômico, atualizado após cada item. Ao executar novamente, o comando valida dataset e configuração, preserva itens com geração e avaliação concluídas e processa somente itens ausentes ou incompletos. Se dataset ou configuração divergirem, a retomada para sem substituir o checkpoint existente. Gerações já salvas com falha apenas no juiz são reaproveitadas e somente o juiz é chamado novamente.
+
+Precisão, recall e F1 de abstenção usam como classe positiva “pergunta sem resposta suficiente no documento”; a previsão positiva é `abstained=true`. Erros técnicos são contados e excluídos da matriz de confusão. Correção, fidelidade, completude e suporte semântico das citações recebem notas de 1 a 5 com justificativas de um LLM juiz. Essas notas são avaliações heurísticas, não verdade absoluta. Por padrão, geração e juiz usam `qwen3.5:4b` em serviços e prompts separados; usar o mesmo modelo pode introduzir viés de autoavaliação.
+
+O juiz recebe pergunta, critério esperado, resposta gerada e chunks de contexto enviados. Ele é instruído a ignorar conhecimento externo. A integridade técnica das referências é calculada pela correspondência entre IDs citados e IDs de chunks enviados; o suporte semântico da fonte é avaliado separadamente pelo juiz. Isso evita tratar a mera presença de uma citação como prova de fidelidade. A execução não altera o dataset nem os relatórios históricos de recuperação.
 
 ## Estrutura
 

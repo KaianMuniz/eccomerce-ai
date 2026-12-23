@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     generation_timeout_seconds: float = Field(default=180.0, gt=0)
     generation_temperature: float = Field(default=0.1, ge=0, le=2)
     generation_max_tokens: int = Field(default=512, gt=0)
+    answer_judge_model: str = "qwen3.5:4b"
+    answer_judge_timeout_seconds: float = Field(default=180.0, gt=0)
+    answer_judge_temperature: float = Field(default=0.0, ge=0, le=2)
+    answer_judge_max_tokens: int = Field(default=700, gt=0)
     rag_retrieval_top_k: int = Field(default=10, gt=0)
     rag_max_context_chunks: int = Field(default=5, gt=0)
     rag_max_context_chars: int = Field(default=10000, gt=0)

@@ -69,12 +69,23 @@ class RAGPipeline:
     def retrieval_strategy(self) -> str:
         return str(getattr(self.retriever, "strategy_description", "Retriever híbrido configurado"))
 
-    def _abstention(self, question: str) -> RAGAnswer:
+    def _abstention(
+        self,
+        question: str,
+        *,
+        context_sources: Sequence[RAGContextSource] = (),
+        citation_validation_passed: bool = True,
+        citation_validation_issue: str | None = None,
+    ) -> RAGAnswer:
         return RAGAnswer(
             question=question,
             answer=_ABSTENTION,
             references=[],
+            context_sources=list(context_sources),
             abstained=True,
+            response_status="abstained",
+            citation_validation_passed=citation_validation_passed,
+            citation_validation_issue=citation_validation_issue,
             model=self.model,
             retrieval_strategy=self.retrieval_strategy,
         )
@@ -116,10 +127,18 @@ class RAGPipeline:
 
         source_by_id = {source.source_id: source for source in context.sources}
         unknown_ids = set(generated.source_ids) - source_by_id.keys()
-        if unknown_ids or (not generated.abstained and not generated.source_ids):
+        # These checks establish ID membership only. Semantic entailment and
+        # citation necessity remain separately judged; RRF scores do not prove it.
+        if unknown_ids:
             logger.warning("Resposta RAG recusada por referências ausentes ou desconhecidas")
             logger.debug("IDs não validados pelo contexto: %s", sorted(unknown_ids))
-            return self._abstention(query)
+            issue = "unknown_source_id" if unknown_ids else "missing_source_id"
+            return self._abstention(
+                query,
+                context_sources=context.sources,
+                citation_validation_passed=False,
+                citation_validation_issue=issue,
+            )
 
         references = [
             self._reference(source_by_id[source_id]) for source_id in generated.source_ids
@@ -128,7 +147,9 @@ class RAGPipeline:
             question=query,
             answer=generated.answer,
             references=references,
-            abstained=generated.abstained,
+            context_sources=context.sources,
+            abstained=generated.response_status != "answered",
+            response_status=generated.response_status,
             model=self.model,
             retrieval_strategy=self.retrieval_strategy,
         )

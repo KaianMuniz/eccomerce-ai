@@ -36,6 +36,10 @@ def test_generation_and_rag_limits_load_from_environment(monkeypatch: pytest.Mon
     monkeypatch.setenv("GENERATION_TIMEOUT_SECONDS", "240")
     monkeypatch.setenv("GENERATION_TEMPERATURE", "0.2")
     monkeypatch.setenv("GENERATION_MAX_TOKENS", "700")
+    monkeypatch.setenv("ANSWER_JUDGE_MODEL", "qwen-judge:4b")
+    monkeypatch.setenv("ANSWER_JUDGE_TIMEOUT_SECONDS", "210")
+    monkeypatch.setenv("ANSWER_JUDGE_TEMPERATURE", "0")
+    monkeypatch.setenv("ANSWER_JUDGE_MAX_TOKENS", "800")
     monkeypatch.setenv("RAG_RETRIEVAL_TOP_K", "12")
     monkeypatch.setenv("RAG_MAX_CONTEXT_CHUNKS", "6")
     monkeypatch.setenv("RAG_MAX_CONTEXT_CHARS", "9000")
@@ -46,6 +50,10 @@ def test_generation_and_rag_limits_load_from_environment(monkeypatch: pytest.Mon
     assert loaded.generation_timeout_seconds == 240
     assert loaded.generation_temperature == 0.2
     assert loaded.generation_max_tokens == 700
+    assert loaded.answer_judge_model == "qwen-judge:4b"
+    assert loaded.answer_judge_timeout_seconds == 210
+    assert loaded.answer_judge_temperature == 0
+    assert loaded.answer_judge_max_tokens == 800
     assert loaded.rag_retrieval_top_k == 12
     assert loaded.rag_max_context_chunks == 6
     assert loaded.rag_max_context_chars == 9000

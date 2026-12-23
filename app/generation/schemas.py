@@ -42,7 +42,7 @@ class OllamaChatResponse(BaseModel):
 
 
 class StructuredRAGOutput(BaseModel):
-    """Contrato estruturado esperado do modelo; IDs ainda são validados pelo pipeline."""
+    """Structured answer status; reference membership is validated by the RAG pipeline."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -51,10 +51,13 @@ class StructuredRAGOutput(BaseModel):
         description="Resposta concisa em português brasileiro, fundamentada no contexto.",
     )
     source_ids: list[str] = Field(
-        description="IDs das fontes do contexto que sustentam a resposta; lista vazia ao abster-se.",
+        description="IDs mínimos das fontes do contexto que sustentam os fatos informados.",
     )
-    abstained: bool = Field(
-        description="True quando o contexto não sustenta uma resposta suficiente.",
+    response_status: Literal["answered", "partial", "abstained"] = Field(
+        description=(
+            "answered: todos os detalhes solicitados estão sustentados; partial: há informação útil, "
+            "mas pelo menos um detalhe material solicitado não consta; abstained: não há resposta parcial útil."
+        ),
     )
 
     @field_validator("answer")
@@ -78,4 +81,8 @@ class StructuredRAGOutput(BaseModel):
     def ids_must_be_positive(self) -> StructuredRAGOutput:
         if any(int(source_id[1:]) < 1 for source_id in self.source_ids):
             raise ValueError("IDs de fontes devem começar em S1")
+        if self.response_status in {"answered", "partial"} and not self.source_ids:
+            raise ValueError("Respostas answered ou partial precisam citar ao menos uma fonte")
+        if self.response_status == "abstained" and self.source_ids:
+            raise ValueError("Abstenção sem informação útil não deve citar fontes")
         return self

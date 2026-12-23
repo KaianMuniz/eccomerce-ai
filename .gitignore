@@ -28,3 +28,4 @@ htmlcov/
 /data/*.sqlite
 /data/*.sqlite3
 /data/processed/
+/data/evaluation/

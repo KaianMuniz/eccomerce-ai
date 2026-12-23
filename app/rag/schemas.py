@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -43,7 +43,11 @@ class RAGAnswer(BaseModel):
     question: str
     answer: str = Field(min_length=1)
     references: list[SourceReference]
+    context_sources: list[RAGContextSource] = Field(default_factory=list, exclude=True)
     abstained: bool
+    response_status: Literal["answered", "partial", "abstained"] | None = None
+    citation_validation_passed: bool = True
+    citation_validation_issue: str | None = None
     model: str
     retrieval_strategy: str
 
